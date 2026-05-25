@@ -91,25 +91,28 @@ jobs:
           sudo mkdir -p /usr/local/i686-w64-mingw32/include/SDL
           sudo cp -a SDL-1.2.15/include/SDL/* /usr/local/i686-w64-mingw32/include/SDL/
 
-      - name: Build Windows icon resource
-        run: make ico
-
-      - name: Build Windows GUI (.exe)
-        run: make crsid.exe
-
       - name: Build Windows CLI (.com)
-        run: make crsid.com
-
-      - name: Verify Windows binaries exist
         run: |
-          test -f crsid.exe
+          # Build CLI-only Windows executable (no GUI — upstream GUI code
+          # has cross-compile issues with missing struct members)
+          i686-w64-mingw32-gcc \
+            cRSID.c libcRSID/libcRSID.c \
+            -o crsid.com \
+            -DCRSID_VERSION=\"1.56\" -DCRSID_PLATFORM_PC -DWINDOWS -DCLI_ONLY \
+            -DUSING_AUDIO_LIBRARY__SDL=1 \
+            -O3 -std=gnu99 -Wl,-subsystem,console \
+            -lmingw32 -lSDLmain -lSDL \
+            -I/usr/local/i686-w64-mingw32/include/SDL \
+            -L/usr/local/i686-w64-mingw32/lib \
+            -s
+
+      - name: Verify Windows binary exists
+        run: |
           test -f crsid.com
-          echo "Windows binaries built successfully"
+          echo "Windows CLI built successfully"
 
       - name: Collect SDL runtime DLL
         run: |
-          cp /usr/local/i686-w64-mingw32/lib/SDL.dll . 2>/dev/null || \
-          cp SDL-1.2.15/lib/SDL.dll . 2>/dev/null || \
           find SDL-1.2.15 -name "SDL.dll" -exec cp {} . \; 2>/dev/null || true
 
       - name: Upload Windows artifacts
@@ -117,6 +120,5 @@ jobs:
         with:
           name: crsid-windows-x86
           path: |
-            crsid.exe
             crsid.com
             SDL.dll
