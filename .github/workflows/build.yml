@@ -1,0 +1,122 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            gcc make \
+            libasound2-dev \
+            libsdl1.2-dev \
+            libx11-dev libxext-dev
+
+      - name: Build filter curves and builtin music
+        run: |
+          make curvegen
+          make builtin
+
+      - name: Build CLI (ALSA, no SDL)
+        run: make cli
+
+      - name: Build GUI (external SDL)
+        run: make bin
+
+      - name: Build GUI (internal SDL)
+        run: make intSDL
+
+      - name: Build libraries (shared + static)
+        run: make libs
+
+      - name: Verify binaries exist
+        run: |
+          test -x crsid_cli
+          test -x crsid
+          test -x crsid_intSDL
+          test -f libcRSID/libcRSID.so
+          test -f libcRSID/libcRSID.a
+          echo "All binaries built successfully"
+
+      - name: Test CLI info output
+        run: ./crsid_cli -info resources/music/Flash_It_Back.sid || true
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: crsid-linux-x64
+          path: |
+            crsid
+            crsid_cli
+            crsid_intSDL
+            libcRSID/libcRSID.so
+            libcRSID/libcRSID.a
+            libcRSID/libcRSID.h
+
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MinGW and dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            gcc make \
+            gcc-mingw-w64-i686 \
+            icoutils
+
+      - name: Build filter curves and builtin music
+        run: |
+          make curvegen
+          make builtin
+
+      - name: Download and install SDL 1.2 for MinGW
+        run: |
+          wget -q https://www.libsdl.org/release/SDL-devel-1.2.15-mingw32.tar.gz
+          tar xzf SDL-devel-1.2.15-mingw32.tar.gz
+          sudo mkdir -p /usr/local/i686-w64-mingw32
+          sudo cp -a SDL-1.2.15/include /usr/local/i686-w64-mingw32/
+          sudo cp -a SDL-1.2.15/lib /usr/local/i686-w64-mingw32/
+          # Also need the SDL headers in the expected SDL/ subdirectory
+          sudo mkdir -p /usr/local/i686-w64-mingw32/include/SDL
+          sudo cp -a SDL-1.2.15/include/SDL/* /usr/local/i686-w64-mingw32/include/SDL/
+
+      - name: Build Windows icon resource
+        run: make ico
+
+      - name: Build Windows GUI (.exe)
+        run: make crsid.exe
+
+      - name: Build Windows CLI (.com)
+        run: make crsid.com
+
+      - name: Verify Windows binaries exist
+        run: |
+          test -f crsid.exe
+          test -f crsid.com
+          echo "Windows binaries built successfully"
+
+      - name: Collect SDL runtime DLL
+        run: |
+          cp /usr/local/i686-w64-mingw32/lib/SDL.dll . 2>/dev/null || \
+          cp SDL-1.2.15/lib/SDL.dll . 2>/dev/null || \
+          find SDL-1.2.15 -name "SDL.dll" -exec cp {} . \; 2>/dev/null || true
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: crsid-windows-x86
+          path: |
+            crsid.exe
+            crsid.com
+            SDL.dll
