@@ -28,7 +28,12 @@ chmod 0755 "$STAGE"
 install -D -m 0755 crsid         "$STAGE/usr/local/bin/crsid"
 install -D -m 0755 crsid_cli     "$STAGE/usr/local/bin/crsid_cli"
 install -D -m 0644 resources/cRSID-icon.png "$STAGE/usr/share/pixmaps/crsid.png"
-install -D -m 0644 resources/cRSID.desktop  "$STAGE/usr/share/applications/crsid.desktop"
+
+# Patch the .desktop file to use our install paths
+sed -e 's|/usr/bin/crsid.sh|/usr/local/bin/crsid|' \
+    -e 's|/usr/share/icons/cRSID-icon.png|/usr/share/pixmaps/crsid.png|' \
+    resources/cRSID.desktop > "$STAGE/usr/share/applications/crsid.desktop"
+chmod 0644 "$STAGE/usr/share/applications/crsid.desktop"
 
 # Install libraries if they exist
 if [ -f libcRSID/libcRSID.so ]; then
