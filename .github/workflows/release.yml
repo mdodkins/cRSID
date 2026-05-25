@@ -1,0 +1,101 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            gcc make \
+            libasound2-dev \
+            libsdl1.2-dev \
+            libx11-dev libxext-dev \
+            gcc-mingw-w64-i686
+
+      - name: Derive version
+        id: v
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Linux binaries
+        run: |
+          set -eux
+          make curvegen
+          make builtin
+          make cli
+          make bin
+          make libs
+
+      - name: Build Windows CLI (cross-compile)
+        run: |
+          set -eux
+          # Download SDL 1.2 for MinGW
+          wget -q https://www.libsdl.org/release/SDL-devel-1.2.15-mingw32.tar.gz
+          tar xzf SDL-devel-1.2.15-mingw32.tar.gz
+          sudo mkdir -p /usr/local/i686-w64-mingw32/include/SDL
+          sudo cp -a SDL-1.2.15/include/SDL/* /usr/local/i686-w64-mingw32/include/SDL/
+          sudo cp -a SDL-1.2.15/lib/* /usr/local/i686-w64-mingw32/lib/ 2>/dev/null || \
+            sudo mkdir -p /usr/local/i686-w64-mingw32/lib && \
+            sudo cp -a SDL-1.2.15/lib/* /usr/local/i686-w64-mingw32/lib/
+
+          # Build Windows CLI
+          i686-w64-mingw32-gcc \
+            cRSID.c libcRSID/libcRSID.c \
+            -o crsid.com \
+            -DCRSID_VERSION=\"${{ steps.v.outputs.version }}\" \
+            -DCRSID_PLATFORM_PC -DWINDOWS -DCLI_ONLY \
+            -DUSING_AUDIO_LIBRARY__SDL=1 \
+            -O3 -std=gnu99 -Wl,-subsystem,console \
+            -lmingw32 -lSDLmain -lSDL \
+            -I/usr/local/i686-w64-mingw32/include/SDL \
+            -L/usr/local/i686-w64-mingw32/lib \
+            -s
+
+          # Grab SDL.dll for distribution
+          find SDL-1.2.15 -name "SDL.dll" -exec cp {} . \; 2>/dev/null || true
+
+      - name: Package Linux archives
+        run: |
+          set -eux
+          VER="${{ steps.v.outputs.version }}"
+          mkdir -p dist
+
+          # Linux tarball
+          mkdir -p stage
+          cp crsid crsid_cli stage/
+          cp libcRSID/libcRSID.so libcRSID/libcRSID.a libcRSID/libcRSID.h stage/
+          cp resources/cRSID-icon.png resources/cRSID.desktop stage/
+          cp README.txt stage/
+          tar -C stage -czf "dist/crsid-${VER}-linux-amd64.tar.gz" .
+
+          # Slackware .tgz
+          ./packaging/build-tgz.sh "$VER" "dist/crsid-${VER}-linux-amd64.tgz"
+
+      - name: Package Windows archive
+        run: |
+          set -eux
+          VER="${{ steps.v.outputs.version }}"
+          mkdir -p win-stage
+          cp crsid.com win-stage/
+          cp SDL.dll win-stage/ 2>/dev/null || true
+          cp README.txt win-stage/
+          ( cd win-stage && zip -q "../dist/crsid-${VER}-windows-x86.zip" * )
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/crsid-*-linux-amd64.tar.gz
+            dist/crsid-*-linux-amd64.tgz
+            dist/crsid-*-windows-x86.zip
+          generate_release_notes: true
