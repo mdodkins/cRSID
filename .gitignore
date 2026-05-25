@@ -1,0 +1,12 @@
+# Compiled binaries
+/crsid
+*.o
+*.a
+*.so
+GUI/fixedpoint/precalc
+GUI/fixedpoint/test
+GUI/tools/fontgen
+libcRSID/tools/bin2array
+libcRSID/tools/curvegen
+libcRSID/tools/resampling/resampling
+libcRSID/tests/simple_app/testapp_shared
