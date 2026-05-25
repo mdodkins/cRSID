@@ -15,8 +15,8 @@
  #include <SDL_main.h>
 #endif
 
- #include <termio.h>
 #ifdef LINUX
+ #include <termio.h>
  #include <termios.h> //<curses.h>
  #include <sys/stat.h> //for mkdir(name,mode)
  #define DIR_SEPARATOR "/"
