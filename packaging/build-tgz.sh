@@ -30,6 +30,7 @@ install -D -m 0755 crsid_cli     "$STAGE/usr/local/bin/crsid_cli"
 install -D -m 0644 resources/cRSID-icon.png "$STAGE/usr/share/pixmaps/crsid.png"
 
 # Patch the .desktop file to use our install paths
+mkdir -p "$STAGE/usr/share/applications"
 sed -e 's|/usr/bin/crsid.sh|/usr/local/bin/crsid|' \
     -e 's|/usr/share/icons/cRSID-icon.png|/usr/share/pixmaps/crsid.png|' \
     resources/cRSID.desktop > "$STAGE/usr/share/applications/crsid.desktop"
