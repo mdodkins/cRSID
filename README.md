@@ -24,6 +24,15 @@ make intSDL
 make libs
 ```
 
+## GUI playlist
+
+The GUI keeps a playlist below the player. Besides the file dialog (open the
+menu, then **Add**), on X11 you can **drag and drop `.sid` files straight from
+your file manager onto the window** — each playable file is appended to the
+playlist (the window grows to reveal the playlist on the first drop). Dropping
+several files at once is supported. The drop target uses the X11 XDND protocol,
+so it is available on Linux/X11 builds (both `make bin` and `make intSDL`).
+
 ## sid2wav — offline WAV rendering
 
 Renders a SID file to a WAV file using libcRSID's sample generator.

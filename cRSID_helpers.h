@@ -17,6 +17,8 @@
 enum { DIRENTRIES_MAX = 1000 };
 
 
+extern char fileExists (char* path);
+
 //extern char FileDialogDirectory [CRSID_PATH_LENGTH_MAX+2];
 
 //void startNextPlayListItem ();
