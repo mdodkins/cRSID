@@ -16,7 +16,7 @@
 #endif
 
 #ifdef LINUX
- #include <termio.h>
+ #include <sys/ioctl.h> //for ioctl()/FIONREAD (legacy <termio.h> pulled this in, but it's gone from modern glibc)
  #include <termios.h> //<curses.h>
  #include <sys/stat.h> //for mkdir(name,mode)
  #define DIR_SEPARATOR "/"
