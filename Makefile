@@ -33,6 +33,11 @@ SDL_INTERNAL_SOURCES += $(SDL_DIR)/src/video/*.c  $(SDL_DIR)/src/audio/*.c  $(SD
 SDL_INTERNAL_SOURCES += $(SDL_DIR)/src/cpuinfo/*.c  $(SDL_DIR)/src/file/*.c  $(SDL_DIR)/src/loadso/dlopen/*.c
  SDL_INTERNAL_SOURCES_UNIX = $(SDL_DIR)/src/video/x11/*.c  $(SDL_DIR)/src/audio/alsa/*.c  $(SDL_DIR)/src/timer/unix/*.c  $(SDL_DIR)/src/thread/pthread/*.c  # $(SDL_DIR)/src/video/fbcon/*.c
 SDL_INTERNAL_SOURCES += -I$(SDL_DIR)/include  -lm  -lpthread  -lX11  -lXext  -lasound  -D_GNU_SOURCE=1
+# the GUI's drag-and-drop (XDND) talks to X11 directly, so external-SDL GUI builds need -lX11 (internal-SDL already links it)
+ifeq ($(OS),Linux)
+ GUI_X11_LIBS = -lX11
+endif
+
 CCFLAGS += -Wno-missing-field-initializers -Wno-sign-compare -Wno-maybe-uninitialized #suppress internal SDL warnings
  CCFLAGS +=  -Wno-deprecated-declarations  # to suppress warnings about some deprecated SDL libX11 functions in internal SDL1.2
 CCFLAGS += -ldl
@@ -56,7 +61,7 @@ ifneq ($(OS),Darwin)
 bin: DEFINES+=-DLINUX
 endif
 bin: DEFINES += $(SDL_DEFINES)
-bin: CCFLAGS += $(SDL_EXTERNAL_SOURCES)
+bin: CCFLAGS += $(SDL_EXTERNAL_SOURCES) $(GUI_X11_LIBS)
 bin: $(APPSOURCE_STATIC) $(LIBSOURCES) $(SUBSOURCES)  # builtin
 	$(CC)  $(APPSOURCE_STATIC)  -o $(APPNAME)  $(DEFINES)  $(CCFLAGS)  # -s
 
@@ -77,7 +82,7 @@ ifneq ($(OS),Darwin)
 shared: DEFINES+=-DLINUX
 endif
 shared: DEFINES += $(SDL_DEFINES)
-shared: CCFLAGS += $(SDL_EXTERNAL_SOURCES)
+shared: CCFLAGS += $(SDL_EXTERNAL_SOURCES) $(GUI_X11_LIBS)
 shared: $(APPSOURCE) $(SUBSOURCES) builtin  libs
 	$(CC)  $(APPSOURCE)  -o $(APPNAME)  $(DEFINES)  $(CCFLAGS)  -L$(LIBFOLDER)  -lcRSID  -Wl,-rpath=$(LIBFOLDER)  # -s
 
@@ -88,7 +93,7 @@ ifneq ($(OS),Darwin)
 static: DEFINES+=-DLINUX
 endif
 static: DEFINES += $(SDL_DEFINES)
-static: CCFLAGS += $(SDL_EXTERNAL_SOURCES)
+static: CCFLAGS += $(SDL_EXTERNAL_SOURCES) $(GUI_X11_LIBS)
 static: $(APPSOURCE) $(SUBSOURCES) builtin  libs
 	$(CC)  $(APPSOURCE)  -o $(APPNAME)  $(DEFINES)  $(CCFLAGS)  $(LIBSTATIC)  # -s
 
@@ -100,7 +105,7 @@ ifneq ($(OS),Darwin)
 alsa: DEFINES+=-DLINUX
 endif
 alsa: DEFINES += $(LIBCRSID_PC_DEFINES) $(ALSA_DEFINES)
-alsa: CCFLAGS += $(SDL_EXTERNAL_SOURCES) $(ALSA_SOURCES)
+alsa: CCFLAGS += $(SDL_EXTERNAL_SOURCES) $(ALSA_SOURCES) $(GUI_X11_LIBS)
 alsa: $(APPSOURCE_STATIC) $(LIBSOURCES) $(SUBSOURCES)  # builtin
 	$(CC)  $(APPSOURCE_STATIC)  -o $(APPNAME)_alsa  $(DEFINES)  $(CCFLAGS)  # -s
 

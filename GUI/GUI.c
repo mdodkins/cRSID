@@ -88,6 +88,12 @@ static char AppRunDirectory [CRSID_PATH_LENGTH_MAX+2] = "";
 static char FirstFileDialog = 1;
 static int PreviousFileListDisplayPosition = -1, PreviousFileListCursorPosition = -1;
 
+// drag-and-drop (XDND) hooks, implemented in dragdrop.c (included below)
+static void initDragAndDrop (void);
+static void refreshDragAndDropAware (void);
+static void handleDropSysWMEvent (SDL_SysWMmsg* msg);
+static void addDroppedFileToPlaylist (char* absolutePath);
+
 
 static void XPMtoPixels(char* source[], unsigned char* target) {
  int i,j,k,sourceindex,targetindex,width,height,colours,charpix,transpchar=0xff;
@@ -144,6 +150,8 @@ void initGUI() {
 
  SDL_EnableKeyRepeat(250,40);
  cRSID.PlayListDisplayPosition = 0; //cRSID.PlayListPlayPosition = 0;
+
+ initDragAndDrop(); //enable dropping .sid files from a file-manager onto the window/playlist
 }
 
 
@@ -330,16 +338,31 @@ static void openFile () {
  closeFileDialog(); //FirstDraw=1; //drawOnce(C64);
 }
 
-static void addFile () {
- char *RelativePath=NULL, *AbsolutePath=NULL; //static char path [CRSID_PATH_LENGTH_MAX+2] = "";
- if ( !FileTypes[FileListCursorPosition] ) return; //if ( !strcpy( FileList[FileListCursorPosition], ".." ) || !strcpy( FileList[FileListCursorPosition], "." ) ) return;
+//grow the window to reveal the playlist field when the first item gets added
+static void growWindowForPlaylist () {
  if (cRSID.PlayListSize<=1 && WinHeight == PLAYER_HEIGHT) { //initGUI();
   WinHeight = PLAYER_HEIGHT + PLAYLIST_HEIGHT;
   Screen = SDL_SetVideoMode( WINWIDTH, WinHeight/*WINHEIGHT*/, BITS_PER_PIXEL, SDL_SWSURFACE); //|SDL_RESIZABLE|SDL_HWACCEL|SDL_ANYFORMAT); //SDL_HWSURFACE|SDL_HWACCEL|SDL_ANYFORMAT); //SDL_OPENGL|SDL_OPENGLBLIT|SDL_DOUBLEBUF|SDL_FULLSCREEN|SDL_SWSURFACE|SDL_RESIZABLE);
   if(Screen==NULL) { printf("Couldn't resize SDL window for playlist: %s",SDL_GetError()); exit(ERRORCODE_DEFAULT); }
   Pixels = Screen->pixels; cRSID.PlayListDisplayPosition = 0; //cRSID.PlayListPlayPosition = 0;
+  refreshDragAndDropAware(); //resizing may recreate the X11 window, so re-mark it as a drop target
   FirstDraw = 1; //drawGUI(); //drawOnce();  //will draw playlist too
  }
+}
+
+//common bookkeeping/redraw after an item gets appended to the playlist
+static void finishPlaylistAdd () {
+ if (cRSID.BuiltInMusic && cRSID.PlayListSize==2) {
+  cRSID.BuiltInMusic = 0; cRSID.PlayListPlayPosition = 1;
+  cRSID.PlayListNumbering[0]=0; strcpy( cRSID.PlayList[0], "New playlist:" );
+ }
+ playListEnd(); drawPlayList( !FirstDraw || cRSID.PlayListSize < 2 );
+}
+
+static void addFile () {
+ char *RelativePath=NULL, *AbsolutePath=NULL; //static char path [CRSID_PATH_LENGTH_MAX+2] = "";
+ if ( !FileTypes[FileListCursorPosition] ) return; //if ( !strcpy( FileList[FileListCursorPosition], ".." ) || !strcpy( FileList[FileListCursorPosition], "." ) ) return;
+ growWindowForPlaylist();
  RelativePath = makePath( FileDialogDirectory, FileList[FileListCursorPosition] );  //chdir( FileDialogDirectory );
  if ( ( AbsolutePath = realpath( RelativePath, NULL ) ) != NULL ) {
   addToPlayList( AbsolutePath, 1, 0,0 ); //addToPlayList( makePath( FileDialogDirectory, FileList[FileListCursorPosition] ), 1, 0,0 );
@@ -349,14 +372,21 @@ static void addFile () {
   printf( "Couldn't find absolute-path of relative-path \"%s\", so adding relative-path to playlist instead.\n", RelativePath ); //return;
   addToPlayList( RelativePath, 1, 0,0 );
  }
- //if (cRSID.PlayListSize > 1) {
-  if (cRSID.BuiltInMusic && cRSID.PlayListSize==2) {
-   cRSID.BuiltInMusic = 0; cRSID.PlayListPlayPosition = 1;
-   cRSID.PlayListNumbering[0]=0; strcpy( cRSID.PlayList[0], "New playlist:" );
-  }
- //}
- playListEnd(); drawPlayList( !FirstDraw || cRSID.PlayListSize < 2 );
+ finishPlaylistAdd();
 }
+
+//append a file dropped onto the window (from a file-manager) to the playlist
+static void addDroppedFileToPlaylist (char* absolutePath) {
+ int sizeBefore;
+ if ( !cRSID_playableExtension( absolutePath ) || !fileExists( absolutePath ) ) return;
+ growWindowForPlaylist();
+ sizeBefore = cRSID.PlayListSize;
+ addToPlayList( absolutePath, 1, 0,0 );
+ if ( cRSID.PlayListSize > sizeBefore ) finishPlaylistAdd(); //only redraw if it actually got added
+}
+
+
+#include "dragdrop.c" //XDND drag-and-drop handlers (uses addDroppedFileToPlaylist above)
 
 
 static void deleteLastPlaylistItem () {
@@ -414,6 +444,7 @@ void mainLoop () {
    OpenButtonState = AddButtonState = DelButtonState = SaveButtonState = BackButtonState = 0;
    ChannelsButtonState = QualityButtonState = 0;
    if (Event.type == SDL_QUIT) { ExitSignal=1; }
+   else if (Event.type == SDL_SYSWMEVENT) { handleDropSysWMEvent( Event.syswm.msg ); } //file dropped on window?
    else if(Event.type==SDL_KEYDOWN) {
     switch (Event.key.keysym.sym) {
      case SDLK_ESCAPE: if (MenuMode) { closeFileDialog(); } else ExitSignal=1; break;
